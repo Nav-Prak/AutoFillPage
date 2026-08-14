@@ -7,9 +7,9 @@ widgets, resolves obvious profile matches locally, asks a user-selected AI only
 about unresolved fields, lets the user review every proposal in privileged browser
 UI, and applies only approved values.
 
-The project is currently in specification-first architecture review. Foundation
-experiments may begin, but the product vertical slice is blocked until the gates
-in section 16 of the specification pass. No implementation has been started.
+Specification v0.5.0 approves Foundation experiments. The product vertical slice
+remains blocked until the browser architecture gates in section 16 pass. No
+implementation has been started.
 
 ## Source of truth
 
