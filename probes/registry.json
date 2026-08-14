@@ -1,0 +1,174 @@
+{
+  "schemaVersion": 1,
+  "specVersion": "0.6.2",
+  "gates": [
+    {
+      "id": "GATE-001",
+      "title": "Privileged review workspace and accessibility",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-011"],
+      "fixtures": ["native-form"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-002",
+      "title": "Trusted-only storage, migration, budget, and headroom",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-024", "AC-031"],
+      "fixtures": [],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-003",
+      "title": "Portable action and shortcut activeTab acquisition",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-041"],
+      "fixtures": ["native-form"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-004",
+      "title": "Direct-gesture optional permission flow and warning copy",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-017", "AC-027", "AC-040"],
+      "fixtures": ["mixed-frame-host"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-005",
+      "title": "Custom-header secrecy and Firefox authentication consent",
+      "browsers": ["firefox"],
+      "requirements": ["FR-093", "AC-040", "AC-048"],
+      "fixtures": ["csp-endpoint"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-006",
+      "title": "Logical permission grant reference counting",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-036"],
+      "fixtures": ["mixed-frame-host", "ats-frame"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-007",
+      "title": "Narrow host enforcement and URL/header canonical policy",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-027", "AC-039"],
+      "fixtures": ["csp-endpoint"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-008",
+      "title": "Mixed-origin targeted frame injection and identity revalidation",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-017", "AC-046"],
+      "fixtures": ["mixed-frame-host", "same-origin-frame", "ats-frame", "analytics-frame"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-009",
+      "title": "CSP-constrained arbitrary endpoint networking",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-028"],
+      "fixtures": ["csp-endpoint"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-010",
+      "title": "Redirect rejection without request replay",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-033"],
+      "fixtures": ["same-origin-redirect", "cross-origin-redirect", "redirect-target"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-011",
+      "title": "Secret-bearing webhook handling",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-045"],
+      "fixtures": ["csp-endpoint"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-012",
+      "title": "Complete provider context and output budgeting",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-043"],
+      "fixtures": ["csp-endpoint"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-013",
+      "title": "Chrome generation longer than sixty seconds",
+      "browsers": ["chrome"],
+      "requirements": ["AC-022"],
+      "fixtures": ["slow-endpoint"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-014",
+      "title": "Native and ARIA semantic adapters",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-020"],
+      "fixtures": ["native-form", "aria-widgets"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-015",
+      "title": "Registry-backed semantic classification and lockstep",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-034", "AC-042"],
+      "fixtures": ["repeated-sections"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-016",
+      "title": "Pre-interaction sensitive revalidation and bounded labels",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-044", "AC-047"],
+      "fixtures": ["dynamic-sensitive", "lookup-widget"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-017",
+      "title": "Two-stage multi-token lookup and candidate generations",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-020", "AC-035"],
+      "fixtures": ["lookup-widget"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-018",
+      "title": "Repeated-section context and instruction-first retrieval",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-015", "AC-030"],
+      "fixtures": ["repeated-sections"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-019",
+      "title": "Originating-tab binding",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-038"],
+      "fixtures": ["native-form"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-020",
+      "title": "Dependent-field mutation pausing",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-021"],
+      "fixtures": ["dependent-fields"],
+      "status": "planned"
+    },
+    {
+      "id": "GATE-021",
+      "title": "Page-owned autosave navigation and submission side effects",
+      "browsers": ["firefox", "chrome"],
+      "requirements": ["AC-006", "AC-026"],
+      "fixtures": ["page-side-effects"],
+      "status": "planned"
+    }
+  ]
+}

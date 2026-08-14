@@ -1,0 +1,20 @@
+{
+  "fixtures": [
+    { "id": "native-form", "origin": "primary", "path": "/native-form" },
+    { "id": "aria-widgets", "origin": "primary", "path": "/aria-widgets" },
+    { "id": "repeated-sections", "origin": "primary", "path": "/repeated-sections" },
+    { "id": "dynamic-sensitive", "origin": "primary", "path": "/dynamic-sensitive" },
+    { "id": "lookup-widget", "origin": "primary", "path": "/lookup-widget" },
+    { "id": "dependent-fields", "origin": "primary", "path": "/dependent-fields" },
+    { "id": "page-side-effects", "origin": "primary", "path": "/page-side-effects" },
+    { "id": "mixed-frame-host", "origin": "primary", "path": "/mixed-frame-host" },
+    { "id": "same-origin-frame", "origin": "primary", "path": "/same-origin-frame" },
+    { "id": "ats-frame", "origin": "secondary", "path": "/ats-frame" },
+    { "id": "analytics-frame", "origin": "secondary", "path": "/analytics-frame" },
+    { "id": "csp-endpoint", "origin": "secondary", "path": "/csp-endpoint" },
+    { "id": "same-origin-redirect", "origin": "primary", "path": "/redirect/same" },
+    { "id": "cross-origin-redirect", "origin": "primary", "path": "/redirect/cross" },
+    { "id": "redirect-target", "origin": "secondary", "path": "/redirect-target" },
+    { "id": "slow-endpoint", "origin": "secondary", "path": "/slow" }
+  ]
+}

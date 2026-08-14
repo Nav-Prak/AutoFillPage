@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint:spec": "node scripts/validate-spec.mjs"
+    "lint:spec": "node scripts/validate-spec.mjs",
+    "lint:probes": "node scripts/validate-probes.mjs",
+    "test:fixtures": "node --test probes/tests/*.test.mjs",
+    "check": "npm run lint:spec && npm run lint:probes && npm run test:fixtures"
   },
   "engines": {
     "node": ">=20"
