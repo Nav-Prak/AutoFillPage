@@ -2,8 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Architecture candidate; Step 1 approved, product vertical slice blocked by section 16 gates |
-| Version | 0.5.0 |
+| Status | Implementation-grade architecture candidate; Step 1 approved, protocol freeze and product vertical slice blocked by section 16 gates |
+| Version | 0.6.0 |
 | Last updated | 2026-08-14 |
 | Product | AutoFillPage |
 | Primary platform | Firefox |
@@ -241,6 +241,16 @@ untrusted markup.
   The requested pattern is computed and displayed before that gesture. Background
   code may check existing grants, observe changes, and persist grant metadata, but
   MUST NOT assume user activation survives an asynchronous message or awaited work.
+- **FR-078**: Endpoint and frame authorizations MUST be independent logical grants
+  in application policy. Browser host grants MAY be shared when two logical grants
+  map to the same portable host pattern. Revoking one logical grant immediately
+  denies that capability in AutoFillPage but removes the browser permission only
+  after the final logical consumer is revoked; grant accounting MUST be
+  transactional and rebuildable from stored logical policy plus browser state.
+- **FR-079**: `webNavigation` MUST be an optional API permission. Same-origin
+  DOM-accessible scanning does not request it. A privileged-UI **Inspect embedded
+  frames** gesture explains and requests it before any cross-origin enumeration;
+  denial leaves top-document and DOM-accessible-frame scanning available.
 
 ### 6.2 Field discovery
 
@@ -263,8 +273,9 @@ untrusted markup.
   unrelated page text MUST NOT be included in the snapshot.
 - **FR-015**: Hidden, disabled, read-only, submit, reset, button, image, file,
   password, and known sensitive controls MUST be excluded.
-- **FR-016**: Same-origin frames MUST be traversed from the permitted top content
-  runtime. Cross-origin frames MUST be enumerated locally with `webNavigation`,
+- **FR-016**: Same-origin DOM-accessible frames MUST be traversed from the
+  permitted top content runtime. After the FR-079 permission flow, cross-origin
+  frames MUST be enumerated locally with `webNavigation`,
   displayed by origin for user selection, permissioned individually, and injected
   by explicit `frameIds`. The engine MUST NOT use a naive `allFrames` injection
   when ungranted frames are present. Unselected, ungranted, or inaccessible frames
@@ -294,8 +305,17 @@ untrusted markup.
   adapter queries the widget, returns concrete candidates with local opaque option
   IDs to privileged review, and performs no final selection until the user
   approves a concrete candidate. The endpoint never selects a dynamic candidate.
+  A multi-value lookup maintains one structured query/approval record per token;
+  completed, pending, rejected, and unmatched tokens MUST coexist independently.
   Untested lookup/date-picker patterns are reported with a specific unsupported
   mechanism.
+- **FR-080**: Every dynamic candidate ID MUST be bound locally to one field handle,
+  lookup-attempt ID, normalized query, and monotonically increasing candidate-list
+  generation. Query changes, candidate-list mutation, rescan, navigation, widget
+  replacement, or handle invalidation expire every affected candidate and its
+  approval. The adapter MUST re-resolve the approved ID within that exact binding
+  immediately before selection; failure returns to candidate review without
+  selecting anything.
 - **FR-070**: Repeated controls MUST carry bounded site-neutral section context:
   an opaque group ID, up to three ancestor/section labels, and an optional
   one-based ordinal. A semantic group hint such as `employment` or `education` is
@@ -363,6 +383,11 @@ untrusted markup.
   marked AI-eligible for that profile; no hidden fuzzy/AI retrieval call occurs.
   The retrieval result is a candidate subset, not a claim of mathematical
   minimality, and the user can add/remove entries in the outbound preview.
+- **FR-085**: Semantic-key assignment and exact matching MUST implement section
+  9.4 registry version `1.0`. Profile templates/imports and wire requests retain
+  the registry version. Models cannot assign keys; unregistered, ambiguous,
+  type-incompatible, cardinality-incompatible, record-mismatched, or
+  precision-incompatible entries MUST NOT exact-match.
 
 ### 6.4 Review and apply
 
@@ -406,9 +431,11 @@ untrusted markup.
   Operations invalidated by new, removed, or changed fields/options pause and
   return to review after a targeted rescan. Only still-valid independent
   operations may continue.
-- **FR-074**: Apply MUST monitor document identity, navigation, unload, form-submit
-  observation where available, and content-runtime connectivity. Unexpected
-  navigation or submission following a field operation immediately stops apply,
+- **FR-074**: Every adapter interaction that mutates or activates page state,
+  including lookup search, candidate interaction, apply, and undo, MUST monitor
+  document identity, navigation, unload, form-submit observation where available,
+  and content-runtime connectivity. Unexpected navigation or submission following
+  such an interaction immediately stops the workflow,
   invalidates every remaining operation and undo claim for the old document, and
   reports that the page—not AutoFillPage—caused an irreversible side effect.
 
@@ -427,6 +454,32 @@ untrusted markup.
 - **FR-044**: The last successfully used endpoint MAY be remembered; credentials
   MUST NOT be synchronized.
 - **FR-045**: Exported configuration MUST exclude credentials and secret headers.
+- **FR-081**: A review workspace session MUST remain visibly bound to its
+  originating tab and document. Active-tab changes MUST NOT retarget a snapshot,
+  request, lookup, or plan. Apply/lookup controls are disabled while the origin
+  tab is not active and are restored only after the original tab/document binding
+  revalidates; scanning another tab requires an explicit new session.
+- **FR-082**: Every provider, model-list, connection-test, and webhook fetch MUST
+  use `redirect: "error"`. v1 does not follow or manually replay redirects.
+  Credentials, custom headers, and canonical request bodies MUST never be
+  automatically retransmitted to a redirect destination; the user must save and
+  permission the canonical destination URL explicitly.
+- **FR-083**: Endpoint URLs MUST be parsed and serialized with the platform `URL`
+  implementation before policy evaluation. `apiRoot` permits a path but forbids
+  user-info, query, and fragment; a webhook `endpointUrl` may contain a query but
+  forbids user-info and fragment. Canonicalization MUST normalize scheme/host case,
+  IDNA, default ports, dot segments, and percent encoding. The stored `apiRoot`
+  removes trailing pathname slashes and represents `/` as the origin without a
+  slash; other canonical path data is preserved. Trailing-dot hosts and
+  noncanonical numeric-IP spellings are rejected. The final serialized destination
+  is displayed before permission or transmission.
+- **FR-084**: Custom headers are case-insensitively unique and limited to 16
+  entries, 64 ASCII characters per HTTP field-name token, 1,024 printable ASCII
+  characters per value, and 8 KiB aggregate encoded bytes. Invalid token names,
+  non-ASCII values, and control characters are rejected. Browser-controlled names
+  and transport-owned names—including
+  `Authorization`, `Content-Type`, `Accept`, and `X-AutoFillPage-Protocol`—cannot
+  be overridden; a transport may explicitly own additional provider headers.
 
 ### 6.6 Knowledge profiles
 
@@ -534,8 +587,9 @@ user-only. Any expansion requires an updated threat model and acceptance tests.
 | OpenAI Chat Completions | OpenRouter, LM Studio, Ollama, vLLM, LocalAI, other compatible servers | API-root-relative `POST /chat/completions`, tool call or JSON schema when supported |
 | AutoFill webhook | User-owned agents and gateways | Canonical request/response in section 10 |
 
-`apiRoot` is an absolute URL containing the provider's version prefix and no
-trailing slash. A transport appends exactly its table path; it MUST NOT add another
+`apiRoot` is an FR-083-canonical absolute URL containing the provider's version
+prefix and no trailing slash, query, or fragment. A transport appends exactly its
+table path; it MUST NOT add another
 `/v1`. Defaults are OpenAI `https://api.openai.com/v1`, Anthropic
 `https://api.anthropic.com/v1`, LM Studio `http://localhost:1234/v1`, and
 OpenRouter `https://openrouter.ai/api/v1`. The webhook stores a complete
@@ -559,15 +613,18 @@ Provider-specific attribution headers are optional and contain no page data.
 ### 8.3 URL and header policy
 
 - HTTPS is required for non-loopback endpoints.
-- Plain HTTP is permitted in v1 only for hostnames `localhost` and `127.0.0.1`.
-- URL user-info (`https://user:pass@host`) is forbidden.
-- Redirects to a different origin MUST be rejected unless that origin has an
-  explicit host permission and the user confirms it.
-- Custom headers are an allowlisted key/value map. The extension MUST reject
-  browser-controlled or dangerous names such as `Host`, `Origin`, `Cookie`,
-  `Referer`, `Content-Length`, and `Sec-*`.
+- Plain HTTP is permitted in v1 only when the canonical hostname and the original
+  host spelling are exactly `localhost` or `127.0.0.1`; numeric aliases such as
+  `127.1`, integer/octal/hex IPv4 forms, and other loopback names are rejected.
+- URL parsing, canonicalization, and component restrictions follow FR-083.
+- All redirects fail before replay under FR-082, including same-origin redirects.
+- Custom headers follow FR-084. The forbidden set also includes `Host`, `Origin`,
+  `Cookie`, `Referer`, `Content-Length`, proxy headers, and every `Sec-*` name.
 - URL composition MUST be covered by table-driven tests for every preset and for
-  roots both with and without user-entered trailing slashes.
+  roots both with and without user-entered trailing slashes. The matrix includes
+  Unicode/IDNA names, uppercase names, default ports, percent-encoded path
+  segments, dot segments, trailing-dot hosts, user-info, query/fragment rules,
+  IPv4 textual edge cases, and webhook queries.
 
 ## 9. Canonical data model
 
@@ -592,6 +649,16 @@ type LocalFieldHandle = {
            "aria-listbox" | "aria-switch";
 };
 
+// Trusted local runtime only; never supplied by an endpoint.
+type LocalLookupCandidateV1 = {
+  candidateId: string;
+  label: string;
+  fieldId: string;
+  lookupAttemptId: string;
+  normalizedQuery: string;
+  candidateGeneration: number;
+};
+
 type ProfileEntryV1 = {
   id: string;
   label: string;
@@ -599,6 +666,12 @@ type ProfileEntryV1 = {
   tags?: string[];
   dataOwner: "self" | "organization" | "third_party";
   semanticKey?: string; // controlled local taxonomy when explicitly assigned
+  datePrecision?: "day" | "month" | "year";
+  recordContext?: {
+    recordId: string;
+    kind: "employment" | "education" | "certification" | "project";
+    ordinal?: number;
+  };
   aiEligible?: boolean; // inclusion in bounded ambiguous-narrative retrieval pool
 };
 
@@ -636,6 +709,7 @@ type WireFieldDescriptorV1 = {
 
 type AutofillRequestV1 = {
   protocolVersion: "1.0";
+  semanticKeyVersion: "1.0";
   requestId: string;
   context?: {
     locale?: string;
@@ -673,8 +747,28 @@ type CanonicalProposalV1 = ModelSuggestionV1 & {
   verifiedSourceRefs: string[];
   modelSourceRefs: string[];
   approvalState: "unapproved" | "approved" | "rejected";
-  lookupState?: "query_proposed" | "query_approved" |
-                "candidate_review" | "candidate_approved";
+  lookupQueries?: LookupQueryStateV1[];
+};
+
+type LookupQueryStateV1 = {
+  id: string;
+  query: string;
+  state: "proposed" | "approved" | "candidate_review" |
+         "candidate_approved" | "rejected" | "no_match" | "invalidated";
+  lookupAttemptId?: string;
+  candidateGeneration?: number;
+  selectedCandidateId?: string;
+};
+
+// Trusted local apply input created only after concrete-candidate approval.
+type ApprovedLookupSelectionV1 = {
+  fieldId: string;
+  queryId: string;
+  lookupAttemptId: string;
+  normalizedQuery: string;
+  candidateGeneration: number;
+  candidateId: string;
+  approvalState: "approved";
 };
 ```
 
@@ -706,8 +800,12 @@ reported per operation and do not retroactively make the response schema-valid.
 Descriptor invariants are also normative: `date` requires `datePrecision`;
 `choice` requires non-empty snapshot-time `options` and forbids `lookup`;
 `lookup-choice` requires `lookup` and forbids snapshot-time `options`; `many` is
-legal only for `choice` and `lookup-choice`. The local candidate-review operation
-is schema-validated independently from the endpoint response.
+legal only for `choice` and `lookup-choice`. A `many` search response creates one
+`LookupQueryStateV1` per unique proposed token. Candidate fields are present only
+after a local attempt; `selectedCandidateId` is legal only for
+`candidate_approved` and MUST match the same attempt/generation. The local
+candidate-review operation is schema-validated independently from the endpoint
+response and follows FR-080 invalidation.
 
 ### 9.2 Bounds and normalization
 
@@ -716,8 +814,9 @@ is schema-validated independently from the endpoint response.
 - Field label: 300; description: 1,000; placeholder: 300; autocomplete: 100;
   pattern text: 512 Unicode scalar values.
 - Option ID: 100; option label: 500 Unicode scalar values; at most 100 options.
-- Lookup search text: 300 Unicode scalar values; at most 50 locally returned
-  candidates per query and 20 approved tokens for a multi-select.
+- Lookup search text: 300 Unicode scalar values; query/attempt/candidate IDs: 100;
+  at most 50 locally returned candidates per query and 20 query records or
+  approved tokens for a multi-select.
 - Section-context group ID: 100; at most three labels of 200 Unicode scalar values
   each; ordinal: 1..100.
 - One serialized field: 16 KiB; all unresolved fields: 256 KiB and at most 200.
@@ -760,6 +859,69 @@ Every operation, including local exact matches, enters review unapproved. No
 derivation category or endpoint claim can bypass explicit approval. A future
 local semantic verifier MAY promote a model claim to a verified source only when
 the verification algorithm and tests are added to this specification.
+
+### 9.4 Semantic key registry
+
+Semantic-key registry version `1.0` is normative infrastructure for protocol
+`1.0`. Keys use two or more lower-camel-case segments separated by dots and match
+`^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)+$`. A key has exactly the type,
+cardinality, record context, precision, and consequential classification below.
+Profile imports and wire requests declare `semanticKeyVersion`; unknown keys are
+retained as unclassified local data but MUST NOT participate in exact resolution
+or be sent as semantic keys. Adding a compatible key increments the registry
+minor version; removing, renaming, retyping, or changing classification requires
+a major version and an explicit stored-data/wire migration.
+
+| Canonical key | Value / cardinality | Precision or record | Profile template | Consequential | Minimum local field evidence |
+| --- | --- | --- | --- | --- | --- |
+| `person.givenName` | string / one | — | Contact | no | `autocomplete=given-name`, or fixture-tested exact label |
+| `person.middleName` | string / one | — | Contact | no | `autocomplete=additional-name`, or fixture-tested exact label |
+| `person.familyName` | string / one | — | Contact | no | `autocomplete=family-name`, or fixture-tested exact label |
+| `person.fullName` | string / one | — | Contact | no | `autocomplete=name`, or fixture-tested full-name label |
+| `person.email` | string / one | — | Contact | no | `autocomplete=email`, or fixture-tested email label plus email control semantics |
+| `person.phone` | string / one | — | Contact | no | `autocomplete=tel`, or fixture-tested phone label plus telephone semantics |
+| `person.address.line1` | string / one | — | Contact | no | matching `autocomplete=address-line1` |
+| `person.address.line2` | string / one | — | Contact | no | matching `autocomplete=address-line2` |
+| `person.address.city` | string / one | — | Contact | no | matching `autocomplete=address-level2` |
+| `person.address.region` | string / one | — | Contact | no | matching `autocomplete=address-level1` |
+| `person.address.postalCode` | string / one | — | Contact | no | matching `autocomplete=postal-code` |
+| `person.address.countryCode` | ISO 3166-1 alpha-2 string / one | — | Contact | no | `autocomplete=country` or `country-name` plus fixture-tested option normalization |
+| `professional.headline` | string / one | — | Professional | no | fixture-tested explicit professional-headline label |
+| `professional.websiteUrl` | URL string / one | — | Professional | no | fixture-tested personal-site/portfolio label plus URL semantics |
+| `professional.linkedinUrl` | URL string / one | — | Professional | no | fixture-tested LinkedIn label plus URL semantics |
+| `professional.githubUrl` | URL string / one | — | Professional | no | fixture-tested GitHub label plus URL semantics |
+| `employment.organization` | string / one | employment record | Employment | no | employment section classifier plus fixture-tested employer label |
+| `employment.title` | string / one | employment record | Employment | no | employment section classifier plus fixture-tested title label |
+| `employment.location` | string / one | employment record | Employment | no | employment section classifier plus fixture-tested location label |
+| `employment.startDate` | date string / one | entry precision; employment record | Employment | no | employment section plus fixture-tested start-date role |
+| `employment.endDate` | date string / one | entry precision; employment record | Employment | no | employment section plus fixture-tested end-date role |
+| `employment.current` | boolean / one | employment record | Employment | no | employment section plus fixture-tested current-role control |
+| `education.institution` | string / one | education record | Education | no | education section classifier plus fixture-tested institution label |
+| `education.degree` | string / one | education record | Education | no | education section classifier plus fixture-tested degree label |
+| `education.fieldOfStudy` | string / one | education record | Education | no | education section classifier plus fixture-tested study-field label |
+| `education.startDate` | date string / one | entry precision; education record | Education | no | education section plus fixture-tested start-date role |
+| `education.endDate` | date string / one | entry precision; education record | Education | no | education section plus fixture-tested end/graduation-date role |
+| `skills.names` | string array / many | — | Skills | no | fixture-tested skills control/section; lookup tokens remain separately reviewed |
+| `certification.name` | string / one | certification record | Certification | no | certification section plus fixture-tested name label |
+| `certification.issuer` | string / one | certification record | Certification | no | certification section plus fixture-tested issuer label |
+| `certification.issueDate` | date string / one | entry precision; certification record | Certification | no | certification section plus fixture-tested issue-date role |
+| `workAuthorization.us.authorized` | boolean / one | US only | Work authorization | yes | dedicated US authorization classifier fixture; ambiguous wording is unclassified |
+| `workAuthorization.us.requiresSponsorship` | boolean / one | US only | Work authorization | yes | dedicated US sponsorship classifier fixture; tense/current/future meaning must match |
+| `availability.startDate` | date string / one | entry precision | Availability | yes | fixture-tested availability/start-date classifier |
+| `preferences.relocation` | boolean / one | — | Preferences | yes | fixture-tested relocation classifier |
+| `preferences.compensation.expectedText` | string / one | — | Preferences | yes | fixture-tested compensation-expectation classifier with exact profile text |
+
+Profile templates assign keys from this registry when the user enters data and
+use `recordContext.recordId` to keep repeated records distinct. Date entries MUST
+carry `datePrecision`; deterministic formatting may reduce precision but MUST NOT
+increase it. Record-scoped keys require matching `recordContext`, while non-record
+keys forbid it. Field discovery assigns a key only from strong standardized
+metadata or a locale-specific, fixture-tested classifier satisfying the final
+column. A model, endpoint, free-form tag, array position, or opaque DOM ID MUST NOT
+assign or alter a key. Ambiguous evidence leaves `semanticKey` absent. Consequential
+classifiers fail closed, and jurisdictions not registered above remain unclassified
+in v1. Exact resolution requires equal registry version, key, compatible type and
+cardinality, compatible record context, and non-invented date precision.
 
 ## 10. AutoFill webhook protocol
 
@@ -880,9 +1042,10 @@ Options page: trusted profile and endpoint administration
 - Firefox uses `sidebar_action`; Chrome uses `side_panel` plus the `sidePanel`
   permission. Both load bundled extension-owned documents. Popup-only review and
   page-DOM review are forbidden.
-- Generated manifests declare only `activeTab`, `scripting`, `storage`,
-  `webNavigation`, and the browser-specific sidebar permission as required.
-  `webNavigation.getAllFrames` supplies local frame IDs/URLs; it is not used for
+- Generated manifests declare only `activeTab`, `scripting`, `storage`, and the
+  browser-specific sidebar permission as required. `webNavigation` is declared in
+  `optional_permissions` and requested only through FR-079.
+  `webNavigation.getAllFrames` then supplies local frame IDs/URLs; it is not used for
   browsing-history collection. `optional_host_permissions`
   declares broad HTTPS capability for runtime-discovered hosts and only explicit
   loopback HTTP patterns; runtime requests ask for the narrowest portable host
@@ -890,6 +1053,7 @@ Options page: trusted profile and endpoint administration
 
   ```json
   {
+    "optional_permissions": ["webNavigation"],
     "optional_host_permissions": [
       "https://*/*",
       "http://localhost/*",
@@ -901,13 +1065,16 @@ Options page: trusted profile and endpoint administration
   For an approved HTTPS URL, the runtime requests `https://host/*`, never the
   broad manifest pattern. This is the narrowest portable host pattern, not a claim
   of port-exact Origin isolation. The URL validator/network broker still enforces
-  the configured scheme, hostname, port, and endpoint path. Cross-origin frame and
-  endpoint grants are tracked and revocable independently.
+  the configured scheme, hostname, port, and endpoint path. Cross-origin-frame and
+  endpoint authorizations are independent logical consumers under FR-078 even
+  when they share one browser host grant.
 - No remotely hosted code, dynamic code download, `eval`, or equivalent is
   permitted.
-- Exact minimum browser versions will be chosen during the implementation
-  bootstrap from `StorageArea.setAccessLevel`, sidebar/side-panel, scripting, and
-  optional-host-permission support, then recorded here before the vertical slice.
+- Firefox desktop minimum version is 144, which provides the required built-in
+  data-transmission consent baseline and `storage.local.getBytesInUse`. The exact
+  Chrome minimum will be chosen during implementation bootstrap from
+  `StorageArea.setAccessLevel`, side-panel, scripting, and optional-permission
+  support, then recorded here before the vertical slice.
 
 ### 12.3 Messaging and lifecycle
 
@@ -920,24 +1087,27 @@ Options page: trusted profile and endpoint administration
   a late response cannot become reviewable or applicable.
 - Page navigation, tab closure, or content-runtime replacement MUST cancel the
   applicable request and invalidate its plan.
+- The workspace displays its bound tab/document identity throughout scan,
+  generation, lookup, and review. Active-tab changes follow FR-081 and never
+  mutate that binding implicitly.
 - Content runtime MUST reject unsolicited messages and plans for other tabs,
   documents, or requests.
 - The content runtime receives only the specific approved operation being applied
   plus the minimum verification metadata. It never receives credentials, complete
   profiles, endpoint configuration, other suggestions, or approval state.
-- Same-origin documents are traversed without separate injection. Cross-origin
-  targets are selected from `webNavigation.getAllFrames`, then injected only with
-  explicit `frameIds` after permission. Unrelated ungranted frames never appear in
-  the target list and cannot turn a permitted-frame scan into an all-or-nothing
-  operation.
+- Same-origin DOM-accessible documents are traversed without separate injection.
+  After optional API permission, cross-origin targets are selected from
+  `webNavigation.getAllFrames`, then injected only with explicit `frameIds` after
+  host permission. Unrelated ungranted frames never appear in the target list and
+  cannot turn a permitted-frame scan into an all-or-nothing operation.
 
 ## 13. Security and privacy requirements
 
-- **SEC-001 Least privilege**: Use only `activeTab`, `scripting`, `storage`,
-  `webNavigation`, the browser-specific sidebar permission, and optional host
-  permissions for endpoint and cross-origin frame hosts unless this spec is
-  amended. Broad manifest optional patterns describe requestable capability, not
-  granted access.
+- **SEC-001 Least privilege**: Use only required `activeTab`, `scripting`,
+  `storage`, and browser-specific sidebar permissions, optional `webNavigation`,
+  and optional host permissions for endpoint and cross-origin-frame hosts unless
+  this spec is amended. Broad manifest optional patterns describe requestable
+  capability, not granted access.
 - **SEC-002 Secret isolation**: Content scripts and pages MUST never receive API
   keys or secret headers. Only trusted extension contexts may access storage, and
   only the privileged network broker may attach credentials to provider requests.
@@ -979,6 +1149,16 @@ Options page: trusted profile and endpoint administration
   releases MUST run dependency and package-content review.
 - **SEC-012 Deletion**: A single action MUST delete all endpoints, credentials,
   profiles, preferences, and local history after confirmation.
+- **SEC-013 Firefox data transmission**: Every Firefox package MUST declare
+  accurate `browser_specific_settings.gecko.data_collection_permissions` and a
+  `strict_min_version` of at least `144.0`. The v1 baseline declares transmitted
+  `personallyIdentifyingInfo` and `websiteContent` in the `required` list because
+  user-directed provider transmission is primary functionality; it MUST NOT
+  declare `none`.
+  Any added data category requires a specification/privacy review. Manifest
+  declarations, outbound disclosure, privacy documentation, host permissions,
+  and observed egress MUST agree before AMO submission; no telemetry or
+  `technicalAndInteraction` collection exists by default.
 
 ### 13.1 Foundation threat model
 
@@ -997,9 +1177,11 @@ storage, network broker, or messaging contracts are frozen. Trust boundaries are
 The foundation threat model MUST enumerate abuse cases and mitigations for
 malicious labels/widgets, prompt injection, profile/credential theft,
 cross-context message spoofing, confused-deputy tab/frame routing, DOM clobbering,
-review-UI exposure, endpoint redirects, DNS rebinding and loopback access,
-oversized/slow responses, service-worker termination, stale/dependent fields,
-storage migration failure, diagnostics leakage, and supply-chain compromise.
+review-UI exposure, active-tab switching, endpoint redirects, DNS rebinding and
+loopback access, shared browser-host/logical-grant divergence, dynamic-candidate
+staleness, oversized/slow responses, service-worker termination, stale/dependent
+fields, storage migration failure, Firefox data-declaration drift, diagnostics
+leakage, and supply-chain compromise.
 Every threat has an owner, mitigation requirement, and verification reference.
 
 ## 14. Reliability and performance
@@ -1027,21 +1209,24 @@ Every threat has an owner, mitigation requirement, and verification reference.
 - **Unit**: schema validation, sensitive-field detection, accessible-name
   extraction helpers, URL/header policy, redaction, prompt construction, response
   parsing, incremental byte limits, retry/idempotency policy, storage budgeting,
-  retrieval policy, date precision, error mapping, and fingerprint logic.
+  semantic-key registry/classification, retrieval policy, date precision,
+  logical-grant reference counting, lookup-attempt generations, error mapping,
+  and fingerprint logic.
 - **DOM integration**: native forms, React/Vue-style controlled fixtures, dynamic
   fields, open shadow DOM, contenteditable, native choice groups, ARIA combobox,
   ARIA listbox, ARIA switch, async autocomplete, tokenized multi-select,
   dependent fields, constraint handling, same-origin frames, permission-gated
-  mixed-origin targeted frames, repeated-section context, lookup candidate review,
-  stale elements, page-owned autosave/navigation, multi-step SPA transitions, and
-  best-effort value undo.
+  mixed-origin targeted frames, repeated-section context, independent multi-token
+  lookup candidate review, candidate-list mutation/invalidation, stale elements,
+  page-owned autosave/navigation, multi-step SPA transitions, and best-effort
+  value undo.
 - **Transport contract**: recorded/mock fixtures for OpenAI Responses, Anthropic
   Messages, OpenAI Chat Completions, LM Studio, OpenRouter, and webhook success and
   error cases.
 - **Browser end-to-end**: Firefox is the release gate; Chrome runs the same core
   suite. Tests cover installation, permissions, configure, scan, disclose,
   generate, lookup, review, edit, apply, undo, cancellation, navigation, direct
-  user-gesture permission prompts, and deletion.
+  user-gesture API/host permission prompts, active-tab switching, and deletion.
 - **Semantic AI evaluation**: a versioned corpus of known profiles and unfamiliar
   form phrasings measures fact accuracy, option selection, constraint compliance,
   unsupported-answer abstention, narrative factual preservation, model-source
@@ -1052,11 +1237,14 @@ Every threat has an owner, mitigation requirement, and verification reference.
   backup, interrupted/invalid migration, unknown future version, downgrade
   protection, and delete-all.
 - **Security**: malicious page labels, malicious model strings, spoofed messages,
-  oversized responses, unknown fields, redirect changes, disallowed headers, and
-  sensitive fields.
+  oversized responses, unknown fields, redirect rejection without replay,
+  disallowed/bounded headers, URL-canonicalization edge cases, confused-deputy tab
+  switches, and sensitive fields.
 - **Package**: inspect both artifacts for manifest permissions, exact CSP behavior,
   absence of `unlimitedStorage`, source maps, secrets, remote code, and unintended
-  files.
+  files. Firefox inspection additionally compares
+  `gecko.data_collection_permissions`, minimum version, privacy documentation,
+  and instrumented egress.
 
 ### 15.2 Release-gating acceptance scenarios
 
@@ -1071,7 +1259,8 @@ Every threat has an owner, mitigation requirement, and verification reference.
   `AutofillRequestV1` and returns a valid `AutofillResponseV1` that is merged into
   a locally owned canonical plan.
 - **AC-005 Least privilege**: Fresh install has no blanket page host access and no
-  provider host access; each is acquired only in the specified flow.
+  provider host access, and `webNavigation` is not granted; each optional
+  capability is acquired only in the specified flow.
 - **AC-006 No direct submit**: Instrumented fixtures prove AutoFillPage never calls
   submission APIs, dispatches submit, or activates submit/navigation controls in
   generation, lookup, review, apply, retry, or undo paths.
@@ -1105,11 +1294,13 @@ Every threat has an owner, mitigation requirement, and verification reference.
 - **AC-016 Multi-step applications**: A three-step SPA fixture invalidates plans
   between steps, retains only metadata-level session progress, never advances
   itself, and never directly submits.
-- **AC-017 Embedded ATS**: Same-origin frames work automatically. In a mixed frame
+- **AC-017 Embedded ATS**: Same-origin DOM-accessible frames work automatically. In a mixed frame
   fixture with a permitted top document, selected permission-granted ATS frame,
   and unrelated ungranted analytics frame, Chrome and Firefox enumerate locally
   and target only intended frame IDs. The analytics frame is untouched and cannot
-  make permitted scans fail; denial produces an actionable message.
+  make permitted scans fail. The fixture first proves DOM-accessible scanning
+  without `webNavigation`, then requests it from **Inspect embedded frames**;
+  denial produces an actionable message without breaking the top-frame result.
 - **AC-018 Job-sensitive controls**: Voluntary demographic questions, file uploads,
   legal attestations, and unsupported sensitive controls are never transmitted or
   modified. Consequential employment fields never reach AI, never receive
@@ -1125,7 +1316,9 @@ Every threat has an owner, mitigation requirement, and verification reference.
   fixtures. Async lookup returns no option IDs at snapshot time: the endpoint
   proposes search text, the user approves lookup, candidates return locally for a
   second review, and only a user-approved concrete candidate is applied. Supported
-  adapters read back state; unsupported mechanisms receive no unsafe fallback.
+  adapters read back state; unsupported mechanisms receive no unsafe fallback. A
+  tokenized fixture independently tracks one approved token, one candidate-review
+  token, one proposed token, and one unmatched token in the same field.
 - **AC-021 Dependent fields**: Selecting country reveals and asynchronously
   populates state options; selecting sponsorship changes later questions. Apply
   detects each mutation, preserves valid independent no-ops, invalidates affected
@@ -1152,15 +1345,16 @@ Every threat has an owner, mitigation requirement, and verification reference.
   unsupported-answer abstention. Models below a gate may remain connectable but
   MUST NOT be labeled qualified or recommended.
 - **AC-026 Page-owned side effect**: One fixture autosaves on `change`; another
-  submits/navigates from its own change handler. AutoFillPage makes no direct
-  submit call. It detects the resulting navigation/disconnection, stops
+  submits/navigates from its own change handler; a lookup fixture navigates from
+  its search input handler. AutoFillPage makes no direct submit call. It detects
+  the resulting navigation/disconnection, stops
   immediately, invalidates remaining operations/undo for the old document, and
   explains that field events can cause page-owned irreversible effects.
 - **AC-027 Permission activation**: Chrome and Firefox tests invoke each optional
-  host prompt directly from a sidebar/side-panel button handler with no awaited
-  work or background-message hop. Denial is safe. Granted host-pattern scope may
-  exceed a port, while the network broker still rejects every URL outside the
-  configured scheme/host/port/path policy.
+  API or host prompt directly from a sidebar/side-panel button handler with no
+  awaited work or background-message hop. Denial is safe. Granted host-pattern
+  scope may exceed a port, while the network broker still rejects every URL
+  outside the configured scheme/host/port/path policy.
 - **AC-028 CSP and arbitrary endpoints**: Packaged Firefox and Chrome builds load
   no remote executable/style resource. An allowed arbitrary HTTPS endpoint and
   both loopback presets connect under the declared CSP only after host permission;
@@ -1172,7 +1366,9 @@ Every threat has an owner, mitigation requirement, and verification reference.
   entries; repeated-section context selects the intended record; an ambiguous
   narrative field draws only from the bounded user-marked AI-eligible pool. The
   full candidate subset remains visible/editable before send and no hidden
-  retrieval request occurs.
+  retrieval request occurs. Registry fixtures reject unknown/mismatched keys and
+  prove every section 9.4 key's type, cardinality, precision, template population,
+  and minimum assignment evidence.
 - **AC-031 Storage budget**: A near-limit import is rejected before mutation with
   size guidance. A migration with insufficient projected headroom does not start;
   injected quota failure retains primary and recovery data. The package requests
@@ -1182,6 +1378,34 @@ Every threat has an owner, mitigation requirement, and verification reference.
   generation is not automatically retried by default; retry-safe transport tests
   retain request ID, honor `Retry-After`, use idempotency where supported, and
   never retry after accepting body bytes. Webhooks default to retry-unsafe.
+- **AC-033 Redirect rejection**: Connection, model-list, generation, and webhook
+  fixtures return same-origin and cross-origin 3xx responses. Each fetch fails
+  with no follow-up request, credential/header replay, or canonical-body replay;
+  the UI asks the user to configure the canonical destination explicitly.
+- **AC-034 Semantic registry integrity**: Profile templates emit only registered
+  v1 keys and versions. Strong autocomplete metadata assigns contact keys;
+  fixture-tested repeated-section classifiers assign employment/education keys;
+  ambiguous and adversarial consequential labels remain unclassified and skip.
+- **AC-035 Dynamic candidate freshness**: After approving one candidate, tests
+  mutate the candidate list, change the query, replace the widget, rescan, and
+  navigate. Each change expires the old field/attempt/query/generation-bound ID;
+  immediate local re-resolution can never select a different candidate.
+- **AC-036 Logical permission accounting**: One endpoint and one ATS frame share
+  a browser host pattern. Revoking either logical grant denies only that use;
+  revoking the final consumer removes the browser host permission. Restart and
+  externally removed browser-permission tests reconcile policy without widening.
+- **AC-037 Firefox transmission declaration**: The Firefox 144+ package and AMO
+  validation declare required `personallyIdentifyingInfo` and `websiteContent`,
+  do not declare `none` or default telemetry, and match privacy documentation plus
+  instrumented egress for hosted and loopback endpoints.
+- **AC-038 Originating-tab binding**: Generate on tab A, switch to tab B, and try
+  lookup/apply. The workspace visibly remains bound to A, controls are disabled,
+  and B is untouched. Returning to unchanged A revalidates the session; scanning B
+  requires explicit replacement and cannot reuse A's plan.
+- **AC-039 URL and header policy**: Table tests cover all FR-083 canonicalization
+  cases and reject prohibited components, noncanonical loopback spellings, header
+  controls, reserved names, duplicates, and each count/length/aggregate bound.
+  The displayed destination equals the serialized URL actually fetched.
 
 No beta release may ship with a failing acceptance scenario.
 
@@ -1192,13 +1416,16 @@ No beta release may ship with a failing acceptance scenario.
    fixtures, and the section 13.1 threat model. Nonblocking product questions may
    remain open; no scanner/apply or wire contract is frozen here.
 2. **Architecture gates**: prove privileged sidebar/side-panel review, trusted-only
-   storage and budget/headroom, direct-gesture optional-host flows, narrowest
-   portable host enforcement, mixed-origin targeted iframe injection, CSP-enabled
-   arbitrary endpoint networking, a >60-second Chrome request, semantic native
-   plus ARIA adapters, two-stage dynamic lookup, repeated-section context,
-   instruction-first hybrid resolution/retrieval, dependent-field pausing, and
-   normal field events causing page-owned autosave/navigation/submission. Record
-   minimum browser versions and approve the wire schema/action matrix.
+   storage and budget/headroom, direct-gesture optional API/host flows, logical
+   grant reference counting, narrowest portable host enforcement, mixed-origin
+   targeted iframe injection, CSP-enabled arbitrary endpoint networking,
+   redirect rejection without replay, URL/header canonical policy, a >60-second
+   Chrome request, semantic native plus ARIA adapters, registry-backed semantic
+   classification, multi-token two-stage lookup with candidate generations,
+   repeated-section context, instruction-first hybrid resolution/retrieval,
+   originating-tab binding, dependent-field pausing, and normal lookup/field
+   events causing page-owned autosave/navigation/submission. Record the Chrome
+   minimum version and approve the wire schema/action matrix.
 3. **Safe local vertical slice**: Firefox + LM Studio + a minimal knowledge
    profile + native text/choice controls + disclosure + privileged review/apply/
    best-effort value undo.
@@ -1211,8 +1438,8 @@ No beta release may ship with a failing acceptance scenario.
 7. **Chrome parity**: Chrome build, compatibility fixes, and shared end-to-end
    suite.
 8. **Hardening and beta**: threat-model re-review, semantic model evaluation,
-   security tests, dependency review, privacy documentation, store packages, and
-   acceptance sign-off.
+   security tests, dependency review, privacy documentation, Firefox data-
+   transmission declaration/AMO checks, store packages, and acceptance sign-off.
 
 Each implementation slice MUST trace changes and tests to requirement IDs.
 Step 3 is blocked until every step-2 gate has passing evidence. Foundation work is
@@ -1258,6 +1485,14 @@ not blocked by distribution, history, operating-system, or future-draft question
 | D-034 | 2026-08-14 | Cap durable primary data at 2.5 MiB and reserve migration headroom without `unlimitedStorage`. | Profiles, backups, and migrated copies must fit ordinary browser storage quotas and fail recoverably. |
 | D-035 | 2026-08-14 | Enforce response limits during streaming and disable automatic generation retries by default. | Buffer-then-check permits memory abuse; silent retries can duplicate billing or webhook side effects. |
 | D-036 | 2026-08-14 | Treat v0.5.0 as the architecture-gate candidate and approve Step 1 Foundation experiments. | Remaining uncertainty is explicitly isolated to fixture-backed Step 2 proofs before implementation. |
+| D-037 | 2026-08-14 | Reject every HTTP redirect in v1 with Fetch `redirect: "error"`. | Following or manually handling redirects cannot safely guarantee that credentials and personal request bodies are not replayed. |
+| D-038 | 2026-08-14 | Freeze semantic-key registry `1.0` before protocol `1.0`. | Exact retrieval and consequential-field denial depend on interoperable, typed, evidence-backed key meanings. |
+| D-039 | 2026-08-14 | Model multi-value lookup as independent query records bound to expiring candidate generations. | One scalar state cannot represent concurrent token progress, and dynamic IDs are unsafe outside one field/attempt/query/generation. |
+| D-040 | 2026-08-14 | Make `webNavigation` optional and reference-count logical endpoint/frame grants over shared browser host patterns. | Cross-origin frames are optional functionality, while browser permission granularity cannot independently revoke identical patterns. |
+| D-041 | 2026-08-14 | Require Firefox 144+ and explicit built-in transmission declarations. | Firefox-first distribution must match current consent rules and needs native local-storage byte accounting. |
+| D-042 | 2026-08-14 | Visibly bind each workspace session to one originating tab/document. | Persistent sidebars and side panels must not become confused deputies when the active tab changes. |
+| D-043 | 2026-08-14 | Canonicalize endpoint URLs with the platform parser and bound/reserve custom headers. | Equivalent or ambiguous URL spellings and conflicting headers otherwise weaken permission, egress, and transport invariants. |
+| D-044 | 2026-08-14 | Treat v0.6.0 as the implementation-grade architecture candidate while keeping protocol freeze behind Step 2. | The known contracts are specified; remaining risk is best resolved by the fixture-backed architecture experiments. |
 
 ### 17.1 v0.4.0 supersession record
 
@@ -1279,6 +1514,16 @@ and AC-026 through AC-032. No released wire consumer exists, so protocol `1.0`
 now includes lookup-choice, section context, and date precision before its first
 freeze.
 
+### 17.3 v0.6.0 supersession record
+
+This revision supersedes v0.5.0 wording for FR-016, FR-063, FR-074, SEC-001,
+the browser baseline, messaging lifecycle, URL/header policy,
+lookup state, AC-005, AC-017, AC-020, AC-026, AC-027, AC-030, package/security
+tests, and Step 2. It adds FR-078 through FR-085, SEC-013, semantic-key registry
+`1.0`, and AC-033 through AC-039. No released wire consumer exists, so protocol
+`1.0` now requires `semanticKeyVersion` and structured multi-query lookup state
+before its first freeze.
+
 ## 18. Open questions requiring product-owner review
 
 These do not block foundation work unless noted:
@@ -1298,6 +1543,9 @@ These do not block foundation work unless noted:
 
 - [Firefox Manifest V3 background compatibility](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/background)
 - [Firefox optional host permissions](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/optional_host_permissions)
+- [Firefox optional API permissions](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/optional_permissions)
+- [Firefox built-in data-collection/transmission consent](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/)
+- [Firefox local-storage byte accounting](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/storage/StorageArea/getBytesInUse)
 - [Chrome Manifest V3 overview](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
 - [Chrome extension service-worker lifecycle](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle)
 - [Chrome storage access levels](https://developer.chrome.com/docs/extensions/reference/api/storage)
@@ -1306,12 +1554,15 @@ These do not block foundation work unless noted:
 - [Firefox sidebar extension UI](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/sidebar_action)
 - [Chrome side-panel extension UI](https://developer.chrome.com/docs/extensions/reference/api/sidePanel)
 - [Chrome runtime optional host permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions)
+- [Chrome optional-permission guidance](https://developer.chrome.com/docs/extensions/develop/concepts/declare-permissions)
 - [Firefox user-action lifetime](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/User_actions)
 - [Firefox/Chromium frame enumeration](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/webNavigation/getAllFrames)
 - [Chrome cross-origin extension requests and CSP](https://developer.chrome.com/docs/extensions/develop/concepts/network-requests)
 - [Chrome extension-page CSP](https://developer.chrome.com/docs/extensions/reference/manifest/content-security-policy)
 - [Chrome storage quotas and byte accounting](https://developer.chrome.com/docs/extensions/reference/api/storage)
 - [Firefox local-storage quota behavior](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/storage/local)
+- [Fetch redirect modes](https://developer.mozilla.org/en-US/docs/Web/API/Request/redirect)
+- [Platform URL hostname normalization](https://developer.mozilla.org/en-US/docs/Web/API/URL/hostname)
 - [WAI-ARIA combobox interaction pattern](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/)
 - [OpenAI structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
 - [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages)
