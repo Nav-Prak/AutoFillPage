@@ -17,14 +17,26 @@ npm run test:fixtures
 npm run check
 ```
 
-The fixture server binds two distinct loopback origins on ephemeral ports. This
-lets browser tests exercise same-origin and cross-origin frames, strict CSP,
+The fixture server binds three distinct loopback hosts on ephemeral ports:
+`127.0.0.1` for the primary page, `localhost` for the permission-granted ATS, and
+`127.0.0.2` for unrelated analytics. Host permissions can therefore cover the ATS
+without covering analytics even though portable extension match patterns cannot
+distinguish ports. The topology also supports same-origin frames, strict CSP,
 redirect rejection, and delayed responses without contacting an external service.
+
+Every fixture server exposes a shared, bounded request recorder through
+`GET /__probe/requests` and `POST /__probe/reset`. It records only method, bounded
+pathname, origin role, secret-header presence booleans, body size and SHA-256, and
+timestamp—never header values, query strings, or body content. Redirect probes use
+`X-Probe-Secret` as the custom-secret sentinel.
 
 ## Evidence contract
 
-Probe implementations should use `lib/evidence.mjs` to emit one JSON record per
-gate/browser/run under a caller-selected artifact directory. A record includes the
+Probe implementations should use `lib/evidence.mjs` to create a unique directory
+for every run using `probe-results/<commit>/<run-id>/`, then emit one JSON record
+per gate/browser inside it. The generated run ID combines a UTC timestamp and UUID;
+intentional reruns therefore never share the same output directory or silently
+replace evidence. A record includes the
 commit, browser name and version, extension artifact digest, operating system,
 fixture IDs, timestamps, result, observations, and artifact paths. Generated run
 artifacts are intentionally not committed; CI uploads them when browser probes are

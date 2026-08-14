@@ -47,7 +47,7 @@
       "title": "Logical permission grant reference counting",
       "browsers": ["firefox", "chrome"],
       "requirements": ["AC-036"],
-      "fixtures": ["mixed-frame-host", "ats-frame"],
+      "fixtures": ["mixed-frame-host", "ats-frame", "csp-endpoint"],
       "status": "planned"
     },
     {
@@ -127,7 +127,7 @@
       "title": "Pre-interaction sensitive revalidation and bounded labels",
       "browsers": ["firefox", "chrome"],
       "requirements": ["AC-044", "AC-047"],
-      "fixtures": ["dynamic-sensitive", "lookup-widget"],
+      "fixtures": ["dynamic-sensitive-dob", "dynamic-sensitive-ambiguous", "lookup-bounded-labels"],
       "status": "planned"
     },
     {
@@ -167,7 +167,7 @@
       "title": "Page-owned autosave navigation and submission side effects",
       "browsers": ["firefox", "chrome"],
       "requirements": ["AC-006", "AC-026"],
-      "fixtures": ["page-side-effects"],
+      "fixtures": ["page-autosave", "page-change-navigation", "lookup-input-navigation"],
       "status": "planned"
     }
   ]

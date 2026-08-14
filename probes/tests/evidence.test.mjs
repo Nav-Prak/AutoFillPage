@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createEvidence } from "../lib/evidence.mjs";
+import { createEvidence, createRunId, resolveRunDirectory } from "../lib/evidence.mjs";
+
+test("run directories are unique and commit-scoped", () => {
+  const first = createRunId(new Date("2026-08-14T00:00:00.000Z"));
+  const second = createRunId(new Date("2026-08-14T00:00:00.000Z"));
+  assert.notEqual(first, second);
+  const directory = resolveRunDirectory("probe-results", { commit: "A".repeat(40), runId: first });
+  assert.ok(directory.endsWith(`a${"a".repeat(39)}\\${first}`) || directory.endsWith(`a${"a".repeat(39)}/${first}`));
+});
 
 test("evidence records normalize reproducibility metadata", () => {
   const evidence = createEvidence({

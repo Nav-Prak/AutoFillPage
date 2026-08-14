@@ -36,7 +36,7 @@ for (const id of duplicates(fixtureIds)) fail(`duplicate fixture ID: ${id}`);
 
 for (const [index, fixture] of catalog.fixtures.entries()) {
   if (!/^[a-z][a-z0-9-]+$/.test(fixture.id ?? "")) fail(`fixture ${index + 1} has an invalid ID`);
-  if (!["primary", "secondary"].includes(fixture.origin)) fail(`${fixture.id}: invalid origin`);
+  if (!["primary", "ats", "analytics"].includes(fixture.origin)) fail(`${fixture.id}: invalid origin`);
   if (!fixture.path?.startsWith("/")) fail(`${fixture.id}: path must be absolute`);
 }
 

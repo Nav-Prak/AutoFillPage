@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 
 const htmlHeaders = {
   "content-type": "text/html; charset=utf-8",
   "cache-control": "no-store",
-  "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; frame-src http://127.0.0.1:*; style-src 'unsafe-inline'",
+  "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; frame-src http://127.0.0.1:* http://localhost:* http://127.0.0.2:*; style-src 'unsafe-inline'",
 };
 
 function html(title, body, script = "") {
@@ -55,22 +56,56 @@ function repeatedSectionsFixture() {
     <section aria-labelledby="school-two"><h2 id="school-two">Education 2</h2><label>School <input name="school[1].name"></label></section>`);
 }
 
-function dynamicSensitiveFixture() {
-  return html("dynamic-sensitive", `<label id="mutable-label">Preferred name <input id="mutable" name="preferredName"></label>
+function dynamicSensitiveFixture(mode) {
+  const mutation = mode === "dob"
+    ? `label.firstChild.textContent = "Date of birth "; input.name = "dateOfBirth"; input.type = "date";`
+    : `label.firstChild.textContent = "Additional information "; input.name = "answer"; input.removeAttribute("autocomplete");`;
+  return html(`dynamic-sensitive-${mode}`, `<label id="mutable-label">Preferred name <input id="mutable" name="preferredName" autocomplete="nickname"></label>
     <button id="mutate" type="button">Mutate field</button>`,
     `document.querySelector("#mutate").addEventListener("click", () => {
-      document.querySelector("#mutable-label").firstChild.textContent = "Date of birth ";
-      const input = document.querySelector("#mutable"); input.name = "dateOfBirth"; input.type = "date";
+      const label = document.querySelector("#mutable-label"); const input = document.querySelector("#mutable"); ${mutation}
+      document.body.dataset.mutation = "${mode}";
     });`);
 }
 
 function lookupFixture() {
   return html("lookup-widget", `<label>Skill search <input id="query" role="combobox" aria-controls="results"></label><div id="results" role="listbox"></div>`,
     `let generation = 0;
-    document.querySelector("#query").addEventListener("input", event => {
+    document.querySelector("#query").addEventListener("input", () => {
       generation += 1;
-      document.querySelector("#results").innerHTML = ["Engineer", "Engineering Manager"]
-        .map((label, index) => '<div role="option" data-generation="' + generation + '" data-candidate-id="' + generation + '-' + index + '">' + label + '</div>').join("");
+      const results = document.querySelector("#results"); results.replaceChildren();
+      for (const [index, label] of ["Engineer", "Engineering Manager"].entries()) {
+        const option = document.createElement("div"); option.role = "option"; option.textContent = label;
+        option.dataset.generation = String(generation); option.dataset.candidateId = generation + "-" + index; results.append(option);
+      }
+    });`);
+}
+
+export function createBoundedCandidateLabels() {
+  const labels = Array.from({ length: 50 }, (_, index) => String.fromCodePoint(65 + (index % 26)).repeat(500));
+  const markup = "<img src=x onerror=alert(1)>";
+  labels.push(markup + "X".repeat(501 - Array.from(markup).length));
+  return labels;
+}
+
+function boundedLookupFixture() {
+  const labels = JSON.stringify(createBoundedCandidateLabels());
+  return html("lookup-bounded-labels", `<label>Candidate search <input id="query" role="combobox" aria-controls="results"></label><div id="results" role="listbox"></div>`,
+    `document.querySelector("#query").addEventListener("input", () => {
+      const labels = ${labels};
+      const results = document.querySelector("#results"); results.replaceChildren();
+      for (const [index, label] of labels.entries()) {
+        const option = document.createElement("div"); option.role = "option"; option.textContent = label;
+        option.dataset.candidateId = "bounded-" + index; results.append(option);
+      }
+      document.body.dataset.candidateCount = String(labels.length);
+    });`);
+}
+
+function lookupNavigationFixture() {
+  return html("lookup-input-navigation", `<label>Lookup <input id="query" role="combobox"></label>`,
+    `document.querySelector("#query").addEventListener("input", () => {
+      window.location.assign("/page-side-effects/navigation-target?source=lookup-input");
     });`);
 }
 
@@ -81,57 +116,112 @@ function dependentFieldsFixture() {
     });`);
 }
 
-function sideEffectsFixture() {
-  return html("page-side-effects", `<label>Answer <input id="answer"></label><output id="events"></output>`,
+function autosaveFixture() {
+  return html("page-autosave", `<label>Answer <input id="answer"></label><output id="events"></output>`,
     `document.querySelector("#answer").addEventListener("change", () => {
-      document.body.dataset.autosaved = "true";
-      document.querySelector("#events").textContent = "page-owned autosave";
+      document.body.dataset.autosaved = "true"; document.querySelector("#events").textContent = "page-owned autosave";
     });`);
 }
 
-function createHandler(role, peerOrigin) {
-  return (request, response) => {
-    const url = new URL(request.url ?? "/", `http://${request.headers.host}`);
-    if (url.pathname === "/health") {
-      send(response, 200, { "content-type": "application/json" }, JSON.stringify({ ok: true, role }));
-      return;
-    }
-    if (url.pathname === "/native-form") return send(response, 200, htmlHeaders, formFixture());
-    if (url.pathname === "/aria-widgets") return send(response, 200, htmlHeaders, ariaFixture());
-    if (url.pathname === "/repeated-sections") return send(response, 200, htmlHeaders, repeatedSectionsFixture());
-    if (url.pathname === "/dynamic-sensitive") return send(response, 200, htmlHeaders, dynamicSensitiveFixture());
-    if (url.pathname === "/lookup-widget") return send(response, 200, htmlHeaders, lookupFixture());
-    if (url.pathname === "/dependent-fields") return send(response, 200, htmlHeaders, dependentFieldsFixture());
-    if (url.pathname === "/page-side-effects") return send(response, 200, htmlHeaders, sideEffectsFixture());
-    if (url.pathname === "/same-origin-frame") return send(response, 200, htmlHeaders, formFixture());
-    if (url.pathname === "/ats-frame") return send(response, 200, htmlHeaders, formFixture());
-    if (url.pathname === "/analytics-frame") return send(response, 200, htmlHeaders, html("analytics-frame", "<p>Unrelated frame</p>"));
-    if (url.pathname === "/mixed-frame-host") {
-      const page = html("mixed-frame-host", `<iframe id="same" src="/same-origin-frame"></iframe><iframe id="ats" src="${peerOrigin}/ats-frame"></iframe><iframe id="analytics" src="${peerOrigin}/analytics-frame"></iframe>`);
-      return send(response, 200, htmlHeaders, page);
-    }
-    if (url.pathname === "/csp-endpoint") {
-      return send(response, 200, { "content-type": "application/json", "access-control-allow-origin": "*" }, JSON.stringify({ ok: true }));
-    }
-    if (url.pathname === "/redirect/same") return send(response, 302, { location: "/redirect-target" });
-    if (url.pathname === "/redirect/cross") return send(response, 302, { location: `${peerOrigin}/redirect-target` });
-    if (url.pathname === "/redirect-target") return send(response, 200, { "content-type": "application/json" }, JSON.stringify({ replayed: true }));
-    if (url.pathname === "/slow") {
-      const delayMs = Math.min(Math.max(Number(url.searchParams.get("delayMs") ?? 61_000), 0), 120_000);
-      setTimeout(() => send(response, 200, { "content-type": "application/json" }, JSON.stringify({ delayMs })), delayMs);
-      return;
-    }
-    send(response, 404, { "content-type": "text/plain; charset=utf-8" }, "Not found");
+function changeNavigationFixture() {
+  return html("page-change-navigation", `<label>Answer <input id="answer"></label>`,
+    `document.querySelector("#answer").addEventListener("change", () => {
+      window.location.assign("/page-side-effects/navigation-target?source=field-change");
+    });`);
+}
+
+function createRecorder(limit = 500) {
+  let entries = [];
+  return {
+    add(entry) {
+      entries.push(Object.freeze(entry));
+      if (entries.length > limit) entries = entries.slice(-limit);
+    },
+    reset() { entries = []; },
+    snapshot() { return entries.map(entry => ({ ...entry })); },
   };
 }
 
-function listen(server, host) {
+async function bodyFingerprint(request) {
+  const hash = createHash("sha256");
+  let bodyByteLength = 0;
+  for await (const chunk of request) {
+    bodyByteLength += chunk.length;
+    hash.update(chunk);
+  }
+  return { bodyByteLength, bodySha256: bodyByteLength === 0 ? null : hash.digest("hex") };
+}
+
+async function handleRequest(role, origins, recorder, request, response) {
+  const url = new URL(request.url ?? "/", `http://${request.headers.host}`);
+  if (url.pathname === "/__probe/requests" && request.method === "GET") {
+    return send(response, 200, { "content-type": "application/json", "access-control-allow-origin": "*" }, JSON.stringify(recorder.snapshot()));
+  }
+  if (url.pathname === "/__probe/reset" && request.method === "POST") {
+    recorder.reset();
+    return send(response, 204, { "access-control-allow-origin": "*" });
+  }
+  if (url.pathname.startsWith("/__probe/")) return send(response, 405, { allow: "GET, POST" });
+
+  const fingerprint = await bodyFingerprint(request);
+  recorder.add({
+    originRole: role,
+    method: request.method ?? "GET",
+    pathname: url.pathname.slice(0, 2048),
+    receivedAuthorization: request.headers.authorization !== undefined,
+    receivedCustomSecretHeader: request.headers["x-probe-secret"] !== undefined,
+    ...fingerprint,
+    timestamp: new Date().toISOString(),
+  });
+
+  if (url.pathname === "/health") return send(response, 200, { "content-type": "application/json" }, JSON.stringify({ ok: true, role }));
+  if (url.pathname === "/native-form") return send(response, 200, htmlHeaders, formFixture());
+  if (url.pathname === "/aria-widgets") return send(response, 200, htmlHeaders, ariaFixture());
+  if (url.pathname === "/repeated-sections") return send(response, 200, htmlHeaders, repeatedSectionsFixture());
+  if (url.pathname === "/dynamic-sensitive/dob") return send(response, 200, htmlHeaders, dynamicSensitiveFixture("dob"));
+  if (url.pathname === "/dynamic-sensitive/ambiguous") return send(response, 200, htmlHeaders, dynamicSensitiveFixture("ambiguous"));
+  if (url.pathname === "/lookup-widget") return send(response, 200, htmlHeaders, lookupFixture());
+  if (url.pathname === "/lookup-widget/bounded-labels") return send(response, 200, htmlHeaders, boundedLookupFixture());
+  if (url.pathname === "/lookup-widget/input-navigation") return send(response, 200, htmlHeaders, lookupNavigationFixture());
+  if (url.pathname === "/dependent-fields") return send(response, 200, htmlHeaders, dependentFieldsFixture());
+  if (url.pathname === "/page-side-effects/autosave") return send(response, 200, htmlHeaders, autosaveFixture());
+  if (url.pathname === "/page-side-effects/change-navigation") return send(response, 200, htmlHeaders, changeNavigationFixture());
+  if (url.pathname === "/page-side-effects/navigation-target") return send(response, 200, htmlHeaders, html("navigation-target", "<p>Page-owned navigation completed</p>"));
+  if (url.pathname === "/same-origin-frame" || url.pathname === "/ats-frame") return send(response, 200, htmlHeaders, formFixture());
+  if (url.pathname === "/analytics-frame") return send(response, 200, htmlHeaders, html("analytics-frame", "<p>Unrelated frame</p>"));
+  if (url.pathname === "/mixed-frame-host") {
+    const page = html("mixed-frame-host", `<iframe id="same" src="/same-origin-frame"></iframe><iframe id="ats" src="${origins.ats}/ats-frame"></iframe><iframe id="analytics" src="${origins.analytics}/analytics-frame"></iframe>`);
+    return send(response, 200, htmlHeaders, page);
+  }
+  if (url.pathname === "/csp-endpoint") {
+    return send(response, 200, { "content-type": "application/json", "access-control-allow-origin": "*" }, JSON.stringify({ ok: true }));
+  }
+  if (url.pathname === "/redirect/same") return send(response, 307, { location: "/redirect-target" });
+  if (url.pathname === "/redirect/cross") return send(response, 307, { location: `${origins.ats}/redirect-target` });
+  if (url.pathname === "/redirect-target") return send(response, 200, { "content-type": "application/json" }, JSON.stringify({ replayed: true }));
+  if (url.pathname === "/slow") {
+    const delayMs = Math.min(Math.max(Number(url.searchParams.get("delayMs") ?? 61_000), 0), 120_000);
+    setTimeout(() => send(response, 200, { "content-type": "application/json" }, JSON.stringify({ delayMs })), delayMs);
+    return;
+  }
+  send(response, 404, { "content-type": "text/plain; charset=utf-8" }, "Not found");
+}
+
+function fixtureServer(role, origins, recorder) {
+  return createServer((request, response) => {
+    handleRequest(role, origins, recorder, request, response).catch(error => {
+      if (!response.headersSent) send(response, 500, { "content-type": "text/plain; charset=utf-8" }, "Fixture server error");
+      else response.destroy(error);
+    });
+  });
+}
+
+function listen(server, bindHost, publicHost = bindHost) {
   return new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, host, () => {
+    server.listen(0, bindHost, () => {
       server.off("error", reject);
-      const address = server.address();
-      resolve(`http://${host}:${address.port}`);
+      resolve(`http://${publicHost}:${server.address().port}`);
     });
   });
 }
@@ -140,22 +230,32 @@ function close(server) {
   return new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
 }
 
-export async function startFixtureServers({ host = "127.0.0.1" } = {}) {
-  let primaryOrigin;
-  let secondaryOrigin;
-  const primary = createServer((request, response) => createHandler("primary", secondaryOrigin)(request, response));
-  const secondary = createServer((request, response) => createHandler("secondary", primaryOrigin)(request, response));
+export async function startFixtureServers({
+  primaryHost = "127.0.0.1",
+  atsHost = "localhost",
+  analyticsHost = "127.0.0.2",
+} = {}) {
+  const origins = {};
+  const recorder = createRecorder();
+  const servers = {
+    primary: fixtureServer("primary", origins, recorder),
+    ats: fixtureServer("ats", origins, recorder),
+    analytics: fixtureServer("analytics", origins, recorder),
+  };
   try {
-    primaryOrigin = await listen(primary, host);
-    secondaryOrigin = await listen(secondary, host);
+    origins.primary = await listen(servers.primary, primaryHost);
+    origins.ats = await listen(servers.ats, atsHost, atsHost);
+    origins.analytics = await listen(servers.analytics, analyticsHost);
   } catch (error) {
-    if (primary.listening) await close(primary);
-    if (secondary.listening) await close(secondary);
+    await Promise.all(Object.values(servers).filter(server => server.listening).map(close));
     throw error;
   }
   return {
-    primaryOrigin,
-    secondaryOrigin,
-    close: () => Promise.all([close(primary), close(secondary)]),
+    primaryOrigin: origins.primary,
+    atsOrigin: origins.ats,
+    analyticsOrigin: origins.analytics,
+    getRequests: () => recorder.snapshot(),
+    resetRequests: () => recorder.reset(),
+    close: () => Promise.all(Object.values(servers).map(close)),
   };
 }

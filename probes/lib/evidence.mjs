@@ -1,7 +1,19 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { randomUUID } from "node:crypto";
 
 const results = new Set(["passed", "failed", "inconclusive"]);
+
+export function createRunId(now = new Date()) {
+  if (!Number.isFinite(now.valueOf())) throw new Error("A valid run timestamp is required");
+  return `${now.toISOString().replace(/[:.]/g, "-")}-${randomUUID()}`;
+}
+
+export function resolveRunDirectory(root, { commit, runId = createRunId() }) {
+  if (!/^[0-9a-f]{40}$/i.test(commit ?? "")) throw new Error("A full commit SHA is required");
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(runId)) throw new Error("Invalid runId");
+  return resolve(root, commit.toLowerCase(), runId);
+}
 
 export function createEvidence(input) {
   if (!/^GATE-\d{3}$/.test(input.gateId ?? "")) throw new Error("Invalid gateId");
