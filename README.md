@@ -7,7 +7,7 @@ widgets, resolves obvious profile matches locally, asks a user-selected AI only
 about unresolved fields, lets the user review every proposal in privileged browser
 UI, and applies only approved values.
 
-Specification v0.6.0 is the implementation-grade architecture candidate and
+Specification v0.6.1 is the implementation-grade architecture candidate and
 approves Foundation experiments. Protocol freeze and the product vertical slice
 remain blocked until the browser architecture gates in section 16 pass. No
 implementation has been started.
