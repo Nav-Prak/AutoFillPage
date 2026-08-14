@@ -2,8 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Implementation-grade architecture candidate; Step 1 approved, protocol freeze and product vertical slice blocked by section 16 gates |
-| Version | 0.6.1 |
+| Status | Architecture approved; Step 1 and Step 2 probes authorized, protocol freeze and product vertical slice blocked by section 16 gates |
+| Version | 0.6.2 |
 | Last updated | 2026-08-14 |
 | Product | AutoFillPage |
 | Primary platform | Firefox |
@@ -525,6 +525,12 @@ untrusted markup.
   and transport-owned names—including
   `Authorization`, `Content-Type`, `Accept`, and `X-AutoFillPage-Protocol`—cannot
   be overridden; a transport may explicitly own additional provider headers.
+- **FR-093**: Every user-entered custom header value is secret in v1; users cannot
+  downgrade that classification. It uses credential-equivalent trusted storage,
+  redaction, logging, diagnostic, ordinary-export, deletion, and Firefox
+  `authenticationInfo` protections. Only a built-in transport-defined header may
+  be statically classified non-secret, and its name, purpose, and non-secret value
+  policy MUST be specified and tested by that transport.
 - **FR-089**: A complete webhook `endpointUrl` is potentially secret-bearing
   configuration regardless of whether a token is recognizable in its path or
   query. It is stored only in trusted local storage, never production-logged,
@@ -539,6 +545,12 @@ untrusted markup.
   privileged-UI gesture requests that consent. Denial or revocation blocks every
   credential-bearing request but leaves no-key/routing-only endpoints available;
   background messaging MUST NOT be assumed to retain the consent gesture.
+  When the same gesture must acquire both an endpoint origin and
+  `authenticationInfo`, all outstanding origin and data-collection permissions
+  MUST be requested in one `permissions.request()` call where supported and
+  handled atomically, never as sequential awaited prompts. If a target browser
+  cannot combine them, each request requires its own fresh qualifying gesture and
+  no credential-bearing request may run until both are granted.
 
 ### 6.6 Knowledge profiles
 
@@ -1282,8 +1294,9 @@ Every threat has an owner, mitigation requirement, and verification reference.
   parsing, incremental byte limits, retry/idempotency policy, storage budgeting,
   semantic-key registry/classification, retrieval policy, date precision,
   registry/protocol lockstep, complete provider-context/output budgeting,
-  logical-grant reference counting, lookup-attempt generations/candidate bounds,
-  error mapping, and fingerprint logic.
+  custom-header secret classification/redaction, logical-grant reference counting,
+  lookup-attempt generations/candidate bounds, error mapping, and fingerprint
+  logic.
 - **DOM integration**: native forms, React/Vue-style controlled fixtures, dynamic
   fields, open shadow DOM, contenteditable, native choice groups, ARIA combobox,
   ARIA listbox, ARIA switch, async autocomplete, tokenized multi-select,
@@ -1488,7 +1501,10 @@ Every threat has an owner, mitigation requirement, and verification reference.
   `authenticationInfo`. Configuring a hosted key, secret header, or authentication-
   bearing webhook requests optional consent directly from the save/connect gesture;
   denial/revocation prevents credential transmission without disabling no-key
-  endpoints, and approval permits only the configured request path.
+  endpoints, and approval permits only the configured request path. When endpoint
+  origin and authentication consent are both absent, Firefox receives one combined
+  `permissions.request()` call and treats the result atomically; no second prompt
+  depends on retained activation.
 - **AC-041 Portable activeTab acquisition**: Toolbar action and registered keyboard
   shortcut each start a scan in Firefox and Chrome. With a persistent workspace,
   switching from tab A to unrelated tab B and pressing **New scan** without a new
@@ -1520,6 +1536,11 @@ Every threat has an owner, mitigation requirement, and verification reference.
   exactly 500 Unicode scalar values and one at 501 plus markup. Bounded labels
   render as text; the oversized candidate is rejected without destabilizing the
   privileged workspace.
+- **AC-048 Custom-header secrecy**: A user-entered `X-API-Key` and an innocuous-
+  looking user header both default irreversibly to secret, use credential storage,
+  are absent from logs/diagnostics/ordinary exports, and require Firefox
+  `authenticationInfo` before transmission. A built-in attribution header is
+  non-secret only through its transport's pinned policy and tests.
 
 No beta release may ship with a failing acceptance scenario.
 
@@ -1531,8 +1552,9 @@ No beta release may ship with a failing acceptance scenario.
    remain open; no scanner/apply or wire contract is frozen here.
 2. **Architecture gates**: prove privileged sidebar/side-panel review, trusted-only
    storage and budget/headroom, portable action/shortcut `activeTab` acquisition,
-   direct-gesture optional API/host/Firefox-authentication-consent flows and actual
-   warning copy, logical grant reference counting, narrowest portable host
+   direct-gesture optional API/host/Firefox-authentication-consent flows—including
+   combined origin+data requests—and actual warning copy, custom-header secret
+   handling, logical grant reference counting, narrowest portable host
    enforcement, mixed-origin targeted iframe injection with pre-injection identity
    revalidation, CSP-enabled arbitrary endpoint networking, redirect rejection
    without replay, secret-bearing webhook handling, URL/header canonical policy,
@@ -1619,6 +1641,9 @@ not blocked by distribution, history, operating-system, or future-draft question
 | D-051 | 2026-08-14 | Revalidate selected cross-origin frame identity immediately before injection and bind the reported post-injection document. | Frame IDs can survive navigation/reload between enumeration, approval, and injection. |
 | D-052 | 2026-08-14 | Require reproducibility metadata and repeated high-risk cases for model qualification. | A single stochastic pass tied only to a model label cannot substantiate durable safety/recommendation claims. |
 | D-053 | 2026-08-14 | Publish v0.6.1 as the final contract-hardening candidate and proceed to Step-2 probes. | Remaining uncertainty is experimental platform behavior, not a reason for another speculative architecture cycle. |
+| D-054 | 2026-08-14 | Classify every user-entered custom header value as non-downgradable secret data. | Authentication cannot be inferred reliably from arbitrary header names, and user misclassification could expose keys through storage, logs, diagnostics, or exports. |
+| D-055 | 2026-08-14 | Combine outstanding Firefox endpoint-origin and authentication-data permissions in one atomic request where supported. | Sequential awaited prompts can lose the qualifying user activation before the second request. |
+| D-056 | 2026-08-14 | Approve v0.6.2 as the architecture baseline and leave design land. | The remaining browser uncertainty is explicitly assigned to Step-2 probes and mechanically guarded specification CI. |
 
 ### 17.1 v0.4.0 supersession record
 
@@ -1659,6 +1684,15 @@ versioning, provider-context bounds, AC-017, AC-025, AC-037, test layers, and St
 `limits.maxOutputTokens` in `AutofillRequestV1`. No released wire consumer exists.
 After these clarifications, design work stops and implementation proceeds through
 the section-16 experiments before protocol freeze or the product vertical slice.
+
+### 17.5 v0.6.2 approval record
+
+This final patch adds FR-093, AC-048, non-downgradable custom-header secrecy, and
+the atomic combined Firefox origin-plus-`authenticationInfo` request rule in
+FR-092/AC-040. It authorizes Step-1/Step-2 probe implementation and adds CI-backed
+mechanical checks for the source of truth. Protocol/schema `1.0` remains otherwise
+unchanged. Future design changes require evidence from a failed architecture probe
+or a new product requirement rather than further speculative review.
 
 ## 18. Open questions requiring product-owner review
 
