@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoFillPage probe workspace</title>
+  <link rel="stylesheet" href="workspace.css">
+</head>
+<body>
+  <main>
+    <h1>AutoFillPage</h1>
+    <p id="status" role="status" aria-live="polite">Waiting for a portable invocation.</p>
+    <dl>
+      <dt>Invocation</dt><dd id="invocation">None</dd>
+      <dt>Bound tab</dt><dd id="bound-tab">None</dd>
+      <dt>Document</dt><dd id="document">None</dd>
+    </dl>
+    <button id="new-scan" type="button" disabled>New scan</button>
+    <p id="guidance">Use the toolbar action or registered shortcut to bind the active tab.</p>
+  </main>
+  <script src="compat.js"></script>
+  <script src="workspace.js"></script>
+</body>
+</html>

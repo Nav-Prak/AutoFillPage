@@ -4,9 +4,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint:spec": "node scripts/validate-spec.mjs"
+    "build": "node scripts/build-extension.mjs",
+    "lint:spec": "node scripts/validate-spec.mjs",
+    "lint:probes": "node scripts/validate-probes.mjs",
+    "lint:build": "npm run build && node scripts/validate-build.mjs",
+    "test:fixtures": "node --test probes/tests/*.test.mjs",
+    "evidence:status": "node scripts/aggregate-evidence.mjs probe-results",
+    "probe:gate-003": "node probes/gate-003/run.mjs",
+    "check": "npm run lint:spec && npm run lint:probes && npm run lint:build && npm run test:fixtures"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "puppeteer-core": "25.7.0",
+    "selenium-webdriver": "4.47.0"
   }
 }

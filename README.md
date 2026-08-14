@@ -17,3 +17,9 @@ implementation has been started.
 Read [SPEC.md](./SPEC.md) before making product or implementation changes. It is
 the authoritative definition of scope, behavior, protocols, security boundaries,
 acceptance criteria, and delivery order.
+
+## Development checks
+
+Run `npm run check` to validate the source of truth, the architecture-gate
+registry, and the dual-origin fixture infrastructure. Probe conventions and the
+evidence contract are documented in [probes/README.md](./probes/README.md).

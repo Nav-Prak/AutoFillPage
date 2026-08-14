@@ -1,0 +1,24 @@
+{
+  "fixtures": [
+    { "id": "native-form", "origin": "primary", "path": "/native-form" },
+    { "id": "aria-widgets", "origin": "primary", "path": "/aria-widgets" },
+    { "id": "repeated-sections", "origin": "primary", "path": "/repeated-sections" },
+    { "id": "dynamic-sensitive-dob", "origin": "primary", "path": "/dynamic-sensitive/dob" },
+    { "id": "dynamic-sensitive-ambiguous", "origin": "primary", "path": "/dynamic-sensitive/ambiguous" },
+    { "id": "lookup-widget", "origin": "primary", "path": "/lookup-widget" },
+    { "id": "lookup-bounded-labels", "origin": "primary", "path": "/lookup-widget/bounded-labels" },
+    { "id": "lookup-input-navigation", "origin": "primary", "path": "/lookup-widget/input-navigation" },
+    { "id": "dependent-fields", "origin": "primary", "path": "/dependent-fields" },
+    { "id": "page-autosave", "origin": "primary", "path": "/page-side-effects/autosave" },
+    { "id": "page-change-navigation", "origin": "primary", "path": "/page-side-effects/change-navigation" },
+    { "id": "mixed-frame-host", "origin": "primary", "path": "/mixed-frame-host" },
+    { "id": "same-origin-frame", "origin": "primary", "path": "/same-origin-frame" },
+    { "id": "ats-frame", "origin": "ats", "path": "/ats-frame" },
+    { "id": "analytics-frame", "origin": "analytics", "path": "/analytics-frame" },
+    { "id": "csp-endpoint", "origin": "ats", "path": "/csp-endpoint" },
+    { "id": "same-origin-redirect", "origin": "primary", "path": "/redirect/same" },
+    { "id": "cross-origin-redirect", "origin": "primary", "path": "/redirect/cross" },
+    { "id": "redirect-target", "origin": "ats", "path": "/redirect-target" },
+    { "id": "slow-endpoint", "origin": "ats", "path": "/slow" }
+  ]
+}
