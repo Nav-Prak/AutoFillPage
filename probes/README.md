@@ -15,6 +15,8 @@ from both target browsers where the registry requires both.
 npm run lint:probes
 npm run test:fixtures
 npm run check
+npm run probe:gate-003
+npm run evidence:status
 ```
 
 The fixture server binds three distinct loopback hosts on ephemeral ports:
@@ -48,5 +50,13 @@ Statuses in `registry.json` have narrow meanings:
 - `implemented`: automation exists, but qualifying evidence is incomplete.
 - `passed` or `failed`: qualifying evidence exists for every listed browser.
 
-The initial registry is deliberately `planned`. This PR builds the measuring
-equipment; later commits in the same draft PR can add browser runners gate by gate.
+Unimplemented gates remain deliberately `planned`; the first gate moves only to
+`implemented` when its executable probe lands. No gate becomes `passed` or
+`failed` by editing the registry: the validator derives those states from the
+latest qualifying required-browser evidence.
+
+GATE-003 is the first implemented probe. It uses Chrome's DevTools extension-action
+command and Firefox's browser-chrome WebDriver context to exercise real packaged
+toolbar actions, plus registered keyboard shortcuts and the unrelated-tab guard.
+The runner refuses qualifying evidence from a dirty worktree; `--allow-dirty` is
+available only for diagnostic runs and the aggregator rejects those records.

@@ -1,6 +1,7 @@
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { deriveGateStatus, evidenceErrors } from "../probes/lib/aggregate.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const spec = readFileSync(resolve(root, "SPEC.md"), "utf8");
@@ -54,6 +55,25 @@ for (const [index, gate] of registry.gates.entries()) {
   for (const fixture of gate.fixtures ?? []) if (!fixtureSet.has(fixture)) fail(`${label}: unknown fixture ${fixture}`);
   for (const fixture of duplicates(gate.fixtures ?? [])) fail(`${label}: duplicate fixture ${fixture}`);
   if (!allowedStatuses.has(gate.status)) fail(`${label}: invalid status ${gate.status}`);
+  const probePath = gate.probe ? resolve(root, gate.probe) : null;
+  if (probePath && (relative(root, probePath).startsWith("..") || !existsSync(probePath))) fail(`${label}: probe path does not exist`);
+  if (probePath && (!Array.isArray(gate.requiredChecks) || gate.requiredChecks.length === 0)) fail(`${label}: implemented probe requires evidence checks`);
+  for (const check of gate.requiredChecks ?? []) if (!/^[a-z][a-z0-9-]+$/.test(check)) fail(`${label}: invalid evidence check ${check}`);
+  for (const check of duplicates(gate.requiredChecks ?? [])) fail(`${label}: duplicate evidence check ${check}`);
+
+  const evidence = [];
+  for (const evidenceFile of gate.evidenceFiles ?? []) {
+    const evidencePath = resolve(root, evidenceFile);
+    if (relative(root, evidencePath).startsWith("..") || !existsSync(evidencePath)) {
+      fail(`${label}: evidence file does not exist: ${evidenceFile}`);
+      continue;
+    }
+    const record = JSON.parse(readFileSync(evidencePath, "utf8"));
+    evidence.push(record);
+    for (const error of evidenceErrors(gate, record)) fail(error);
+  }
+  const derivedStatus = deriveGateStatus(gate, evidence, { probeImplemented: Boolean(probePath) });
+  if (gate.status !== derivedStatus) fail(`${label}: status ${gate.status} is a human assertion; evidence derives ${derivedStatus}`);
 }
 
 if (failures.length) {

@@ -24,6 +24,15 @@ export function createEvidence(input) {
   if (!/^[0-9a-f]{64}$/i.test(input.extensionArtifactSha256 ?? "")) {
     throw new Error("A SHA-256 extension artifact digest is required");
   }
+  const checks = input.checks ?? [];
+  if (!Array.isArray(checks)) throw new Error("Evidence checks must be an array");
+  const checkIds = new Set();
+  for (const check of checks) {
+    if (!/^[a-z][a-z0-9-]+$/.test(check?.id ?? "")) throw new Error("Invalid evidence check ID");
+    if (!new Set(["passed", "failed", "inconclusive"]).has(check.status)) throw new Error(`Invalid status for ${check.id}`);
+    if (checkIds.has(check.id)) throw new Error(`Duplicate evidence check: ${check.id}`);
+    checkIds.add(check.id);
+  }
   const startedAt = new Date(input.startedAt);
   const finishedAt = new Date(input.finishedAt);
   if (!Number.isFinite(startedAt.valueOf()) || !Number.isFinite(finishedAt.valueOf()) || finishedAt < startedAt) {
@@ -34,10 +43,12 @@ export function createEvidence(input) {
     gateId: input.gateId,
     result: input.result,
     commit: input.commit.toLowerCase(),
+    sourceDirty: input.sourceDirty === true,
     browser: { name: input.browser.name, version: input.browser.version },
     os: input.os,
     extensionArtifactSha256: input.extensionArtifactSha256.toLowerCase(),
     fixtureIds: [...new Set(input.fixtureIds ?? [])].sort(),
+    checks,
     startedAt: startedAt.toISOString(),
     finishedAt: finishedAt.toISOString(),
     observations: input.observations ?? [],

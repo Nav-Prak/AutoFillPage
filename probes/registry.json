@@ -24,7 +24,14 @@
       "browsers": ["firefox", "chrome"],
       "requirements": ["AC-041"],
       "fixtures": ["native-form"],
-      "status": "planned"
+      "probe": "probes/gate-003/run.mjs",
+      "requiredChecks": [
+        "toolbar-action-injects-top-page",
+        "registered-shortcut-injects-top-page",
+        "workspace-new-scan-blocked-on-unrelated-tab",
+        "fresh-invocation-rebinds-unrelated-tab"
+      ],
+      "status": "implemented"
     },
     {
       "id": "GATE-004",
